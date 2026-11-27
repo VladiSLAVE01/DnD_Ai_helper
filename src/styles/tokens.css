@@ -1,0 +1,104 @@
+/*
+  Дизайн-токены генератора персонажей D&D 5e.
+  Тёмная тема («таверна») по умолчанию, светлая («лист персонажа») и системная.
+  Тема задаётся атрибутом data-ui-theme на <html>: "dark" | "light" | "system".
+  Весь текст на этих фонах проходит контраст WCAG AA (не меньше 4,5:1).
+*/
+:root {
+  /* Цвета: тёмная тема */
+  --bg: #17150f;
+  --surface: #221f18;
+  --surface-2: #2c281f;
+  --line: #4a4232;
+  --field-line: #857a62;    /* край полей ввода, не меньше 3:1 к фону */
+  --fg: #ece3cf;
+  --muted: #b0a68f;
+  --accent: #d9a646;        /* латунь */
+  --accent-ink: #1c160b;    /* текст на латуни */
+  --accent-soft: #3a2f19;   /* фон подсказок и выделений */
+  --ok: #6cc07c;
+  --err: #ef7a6e;
+
+  /* Эффекты */
+  --glow: 0 0 18px rgba(217, 166, 70, 0.28);
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.32);   /* меню и уведомления */
+  --page-light: radial-gradient(1100px 520px at 72% -12%, rgba(217, 166, 70, 0.09), transparent 62%);
+  --page-grid: none;
+
+  /* Шрифты */
+  --font-display: "Philosopher", Georgia, "Times New Roman", serif;
+  --font-body: "PT Sans", "Segoe UI", Arial, sans-serif;
+
+  /* Размеры текста */
+  --fs-xs: 0.8125rem;  /* 13px */
+  --fs-sm: 0.9375rem;  /* 15px */
+  --fs-md: 1rem;       /* 16px */
+  --fs-lg: 1.125rem;   /* 18px */
+  --fs-xl: 1.375rem;   /* 22px */
+  --fs-2xl: 1.75rem;   /* 28px */
+  --fs-3xl: 2.25rem;   /* 36px */
+
+  /* Отступы */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Скругления */
+  --r-sm: 4px;
+  --r: 6px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+
+  color-scheme: dark;
+}
+
+:root[data-ui-theme="light"] {
+  --bg: #f4f2ec;
+  --surface: #fffdf8;
+  --surface-2: #ebe7dc;
+  --line: #d6cfbf;
+  --field-line: #837a68;
+  --fg: #1f2433;
+  --muted: #585d6b;
+  --accent: #8a5a12;
+  --accent-ink: #fffdf8;
+  --accent-soft: #f2e6cf;
+  --ok: #2f7a3e;
+  --err: #b3261e;
+  --glow: none;
+  --shadow: 0 1px 2px rgba(31, 36, 51, 0.08), 0 8px 24px rgba(31, 36, 51, 0.06);
+  --shadow-pop: 0 8px 24px rgba(31, 36, 51, 0.16);
+  --page-light: none;
+  --page-grid: linear-gradient(rgba(31, 36, 51, 0.035) 1px, transparent 1px),
+               linear-gradient(90deg, rgba(31, 36, 51, 0.035) 1px, transparent 1px);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-ui-theme="system"] {
+    --bg: #f4f2ec;
+    --surface: #fffdf8;
+    --surface-2: #ebe7dc;
+    --line: #d6cfbf;
+    --field-line: #837a68;
+    --fg: #1f2433;
+    --muted: #585d6b;
+    --accent: #8a5a12;
+    --accent-ink: #fffdf8;
+    --accent-soft: #f2e6cf;
+    --ok: #2f7a3e;
+    --err: #b3261e;
+    --glow: none;
+    --shadow: 0 1px 2px rgba(31, 36, 51, 0.08), 0 8px 24px rgba(31, 36, 51, 0.06);
+    --shadow-pop: 0 8px 24px rgba(31, 36, 51, 0.16);
+    --page-light: none;
+    --page-grid: linear-gradient(rgba(31, 36, 51, 0.035) 1px, transparent 1px),
+                 linear-gradient(90deg, rgba(31, 36, 51, 0.035) 1px, transparent 1px);
+    color-scheme: light;
+  }
+}

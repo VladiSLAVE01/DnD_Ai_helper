@@ -1,0 +1,179 @@
+/* Hallmark · shape: app screen · genre: atmospheric · theme: custom (vibe: "лист персонажа при свечах", locked in design.md)
+ * paper: #17150f · accent: #d9a646 · display: Philosopher · body: PT Sans
+ * nav: top bar with the brand and the theme menu, no links before sign in · signature: a live sample character from the rules engine on the sign up panel · states: idle, field error, form error, busy, reset sent
+ * axes: dark/humanist serif/brass · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R4 V3 · weakest: V, login and sign up follow the variants the team picked in the style kit; the sample character is what makes it this product */
+
+/*
+  Экраны входа, регистрации и восстановления пароля.
+  Шапка, кнопки, ссылки и плашки берутся из styles.css, здесь только то, что есть у auth.html.
+  Вход и восстановление: карточка 440px по центру.
+  Регистрация: та же карточка шире, слева панель описания сервиса и пример персонажа.
+  До 760px всё в одну колонку: описание над формой, пример под ней.
+*/
+
+.auth [hidden] { display: none !important; }
+
+.auth {
+  max-width: 1200px; margin: 0 auto;
+  min-height: calc(100dvh - 65px);
+  padding-block: var(--s-7);
+  display: grid; justify-items: center; align-content: center; gap: var(--s-5);
+}
+
+/* ---------- Карточка ---------- */
+
+.authcard {
+  width: min(100%, 440px);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow); overflow: clip;
+  display: grid;
+}
+.authcard[data-view="register"] {
+  width: min(100%, 880px);
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "side main" "sample main";
+}
+
+.authmain { padding: var(--s-6); display: grid; gap: var(--s-5); align-content: start; }
+.authcard[data-view="register"] .authmain { grid-area: main; }
+
+/* ---------- Вкладки ---------- */
+
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs__tab {
+  flex: 1 1 0; min-height: 44px; padding: 0 var(--s-4);
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  color: var(--muted); font-size: var(--fs-md); white-space: nowrap;
+  transition: color .15s, border-color .15s;
+}
+.tabs__tab:hover { color: var(--fg); }
+.tabs__tab:active { color: var(--fg); }
+.tabs__tab[aria-selected="true"] { color: var(--fg); font-weight: 700; border-bottom-color: var(--accent); }
+.tabs__tab:focus-visible { outline-offset: -2px; }
+
+/* ---------- Поля ---------- */
+
+.authform { display: grid; gap: var(--s-3); }
+.authform .field { gap: var(--s-2); }
+.field__label { font-weight: 700; }
+
+.input { position: relative; }
+.input input {
+  width: 100%; min-height: 48px; padding: var(--s-3);
+  background: var(--surface-2); color: var(--fg);
+  border: 1px solid var(--field-line); border-radius: var(--r);
+  font-size: var(--fs-md);
+  outline: 2px solid transparent; outline-offset: -1px;
+  transition: border-color .15s;
+}
+.input--pass input { padding-right: 52px; }
+.input input:hover { border-color: var(--muted); }
+.input input:focus-visible { outline-color: var(--accent); }
+.input input[aria-invalid="true"] { border-color: var(--err); }
+.input input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Кнопка «показать пароль» в правом крае поля */
+.input__eye {
+  position: absolute; right: var(--s-1); top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; display: grid; place-items: center;
+  background: none; border: 0; border-radius: var(--r-sm); color: var(--muted);
+}
+.input__eye::before { content: ""; position: absolute; inset: -2px; }
+.input__eye svg { width: 20px; height: 20px; }
+.input__eye:hover { color: var(--fg); }
+.input__eye:active { transform: translateY(calc(-50% + 1px)); }
+.input__eye[aria-pressed="true"] { color: var(--accent); }
+.input__eye:focus-visible { outline-offset: -2px; }
+
+/* Под полем одна строка: пояснение, ошибка или Caps Lock. Место под неё всегда занято */
+.field__msg { min-height: 1.25rem; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); }
+.field__msg.is-error { color: var(--err); }
+.field__msg.is-caps { color: var(--fg); font-weight: 700; }
+
+.authform .alert a { color: var(--fg); font-weight: 700; text-underline-offset: 3px; }
+
+/* ---------- Кнопка отправки ---------- */
+
+.btn--wide { width: 100%; min-height: 48px; font-size: var(--fs-md); }
+.btn__spin { display: none; }
+.btn[aria-busy="true"] .btn__spin { display: block; animation: roll 1.2s linear infinite; }
+.btn[aria-disabled="true"] { opacity: .55; cursor: progress; transform: none; }
+
+/* ---------- Панель описания сервиса ---------- */
+
+.authside {
+  grid-area: side;
+  padding: var(--s-6) var(--s-6) var(--s-4);
+  background: var(--surface-2); border-right: 1px solid var(--line);
+  display: grid; gap: var(--s-3); align-content: start;
+}
+.authside__die { width: 56px; height: 56px; color: var(--accent); }
+.authside__title { font-size: var(--fs-2xl); }
+.authside__text { color: var(--muted); }
+
+/* Пример персонажа: тот же движок правил, что и в генераторе */
+.sample {
+  grid-area: sample; margin: 0;
+  padding: var(--s-4) var(--s-6) var(--s-6);
+  background: var(--surface-2); border-right: 1px solid var(--line);
+  display: grid; gap: var(--s-3); align-content: start;
+}
+.sample__cap { font-size: var(--fs-xs); color: var(--muted); }
+.sample__who { display: grid; gap: 2px; }
+.sample__name { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-xl); line-height: 1.15; overflow-wrap: break-word; min-width: 0; }
+.sample__sub { color: var(--muted); font-size: var(--fs-sm); }
+
+.sample__abil {
+  margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--s-4); row-gap: var(--s-3);
+}
+.sample__cell { border-top: 1px solid var(--line); padding-top: var(--s-2); display: grid; gap: 2px; }
+.sample__cell dt { font-size: var(--fs-xs); color: var(--muted); }
+.sample__cell dd { margin: 0; display: flex; align-items: baseline; gap: var(--s-2); font-variant-numeric: tabular-nums; }
+.sample__cell dd b { font-family: var(--font-display); font-size: var(--fs-xl); line-height: 1; }
+.sample__cell dd span { font-size: var(--fs-xs); color: var(--muted); }
+.sample__cell.has-bonus dd b { color: var(--accent); }
+
+.sample__vit { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-5); font-size: var(--fs-sm); color: var(--muted); }
+.sample__vit b { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--fg); margin-left: var(--s-1); font-variant-numeric: tabular-nums; }
+.sample__roll { justify-self: start; margin-left: calc(-1 * var(--s-3)); }
+
+/* ---------- Восстановление пароля ---------- */
+
+.authreset { padding: var(--s-6); display: grid; gap: var(--s-4); }
+.authreset__form, .authdone { display: grid; gap: var(--s-3); }
+.authreset__title { font-size: var(--fs-2xl); outline: none; }
+.authreset__text { color: var(--muted); }
+.authreset__text b { color: var(--fg); overflow-wrap: anywhere; }
+.authreset .authform { margin-top: var(--s-2); }
+.authdone__icon { width: 48px; height: 48px; color: var(--accent); }
+.authreset__back { justify-self: start; }
+
+.authnote { max-width: 60ch; text-align: center; color: var(--muted); font-size: var(--fs-xs); }
+
+/* ---------- Адаптив ---------- */
+
+@media (max-width: 760px) {
+  .auth { align-content: start; padding-block: var(--s-5) var(--s-6); }
+  .authcard[data-view="register"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "side" "main" "sample";
+  }
+  .authside {
+    grid-template-columns: 40px minmax(0, 1fr); column-gap: var(--s-3); align-items: center;
+    padding: var(--s-5); border-right: 0; border-bottom: 1px solid var(--line);
+  }
+  .authside__die { width: 40px; height: 40px; }
+  .authside__title { font-size: var(--fs-xl); }
+  .authside__text { grid-column: 1 / -1; font-size: var(--fs-sm); }
+  .sample { padding: var(--s-5); border-right: 0; border-top: 1px solid var(--line); }
+  .authmain, .authreset { padding: var(--s-5); }
+}
+
+@media (max-width: 400px) {
+  .authmain, .authreset { padding: var(--s-4); }
+  .sample, .authside { padding: var(--s-4); }
+}
