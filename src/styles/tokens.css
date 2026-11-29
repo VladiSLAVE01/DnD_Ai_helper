@@ -1,0 +1,100 @@
+
+/* ===== Шрифты и общие настройки ===== */
+
+:root {
+  font-family: "PT Sans", sans-serif;
+  color-scheme: dark;
+
+  /* Шрифты */
+  --font-body: "PT Sans", sans-serif;
+  --font-display: "Philosopher", serif;
+
+  /* Цвета тёмной темы */
+  --bg: #17150f;
+  --surface: #221f18;
+  --surface-2: #2c281f;
+  --line: #4a4232;
+  --field-line: #857a62;
+
+  --fg: #ece3cf;
+  --muted: #b0a68f;
+
+  --accent: #d9a646;
+  --accent-ink: #1c160b;
+  --accent-soft: #3a2f19;
+
+  --ok: #6cc07c;
+  --err: #ef7a6e;
+
+  /* Тени */
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+
+  /* Скругления */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Отступы */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* Размеры текста */
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 36px;
+
+  /* Переходы */
+  --transition: 0.2s ease;
+}
+
+/* ===== Светлая тема ===== */
+
+:root[data-ui-theme="light"] {
+  color-scheme: light;
+
+  --bg: #eee8dc;
+  --surface: #fffaf0;
+  --surface-2: #f3ecdf;
+  --line: #d5c8b2;
+  --field-line: #a99a7e;
+
+  --fg: #302719;
+  --muted: #746955;
+
+  --accent: #a87520;
+  --accent-ink: #fffaf0;
+  --accent-soft: #f0e1c3;
+
+  --shadow: 0 12px 32px rgba(65, 48, 20, 0.1);
+}
+
+/* ===== Системная тема ===== */
+
+@media (prefers-color-scheme: light) {
+  :root[data-ui-theme="system"] {
+    color-scheme: light;
+
+    --bg: #eee8dc;
+    --surface: #fffaf0;
+    --surface-2: #f3ecdf;
+    --line: #d5c8b2;
+    --field-line: #a99a7e;
+
+    --fg: #302719;
+    --muted: #746955;
+
+    --accent: #a87520;
+    --accent-ink: #fffaf0;
+    --accent-soft: #f0e1c3;
+
+    --shadow: 0 12px 32px rgba(65, 48, 20, 0.1);
+  }
+}
