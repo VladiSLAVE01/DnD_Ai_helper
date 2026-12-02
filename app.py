@@ -145,12 +145,12 @@ async def generate_hero(request: HeroRequest):
 		if request.race not in races:
 			raise HTTPException(
 				status_code=400,
-				detail=f"Раса '{request.race}' не найдена. Доступные: {races}"
+				detail= {"message": f"Раса '{request.race}' не найдена", "available_races": races}
 			)
 		if request.class_name not in classes:
 			raise HTTPException(
 				status_code=400,
-				detail=f"Класс '{request.class_name}' не найден. Доступные: {classes}"
+				detail={"message": f"Класс '{request.class_name}' не найден", "available_classes" : classes}
 			)
 
 		# Генерируем героя
