@@ -66,13 +66,14 @@ class DnDVAE(nn.Module):
 	Вариационный Автоэнкодер для генерации героев D&D
 	"""
 
-	def __init__(self, input_dim, latent_dim=16, hidden_dim=128):
+	def __init__(self, input_dim, latent_dim=16, hidden_dim=128, cond_dim = 0):
 		super(DnDVAE, self).__init__()
 		self.latent_dim = latent_dim
 		self.input_dim = input_dim
+		self.cond_dim = cond_dim
 
-		self.encoder = Encoder(input_dim, hidden_dim, latent_dim)
-		self.decoder = Decoder(latent_dim, input_dim, hidden_dim)
+		self.encoder = Encoder(input_dim + cond_dim, hidden_dim, latent_dim)
+		self.decoder = Decoder(latent_dim + cond_dim, input_dim, hidden_dim)
 
 	def reparameterize(self, mu, logvar):
 		"""
@@ -83,34 +84,24 @@ class DnDVAE(nn.Module):
 		eps = torch.randn_like(std)
 		return mu + eps * std
 
-	def forward(self, x):
-		mu, logvar = self.encoder(x)
+	def forward(self, x, c = None):
+		enc_in = torch.cat([x, c], dim=1) if c is not None else x
+		mu, logvar = self.encoder(enc_in)
 		z = self.reparameterize(mu, logvar)
-		x_hat = self.decoder(z)
+		dec_in = torch.cat([z, c], dim=1) if c is not None else z
+		x_hat = self.decoder(dec_in)
 		return x_hat, mu, logvar, z
 
 	def generate(self, num_samples, device='cpu', conditions=None):
 		"""
 		Генерация новых героев из латентного пространства
-
-		Args:
-			num_samples: количество героев
-			device: 'cuda' или 'cpu'
-			conditions: условия (раса, класс) в One-Hot формате (необязательно)
-
-		Returns:
-			torch.Tensor: сгенерированные герои
 		"""
 		self.eval()
 		with torch.no_grad():
 			# Генерируем случайные латентные векторы
-			z = torch.randn(num_samples, self.latent_dim).to(device)
-
-			# Если есть условия — комбинируем с z
-			if conditions is not None:
-				z = torch.cat([z, conditions], dim=1)
-
-			generated = self.decoder(z)
+			z = torch.randn(num_samples, self.latent_dim, device=device)
+			dec_in = torch.cat([z, conditions], dim=1) if conditions is not None else z
+			generated = self.decoder(dec_in)
 		return generated
 
 
@@ -118,7 +109,7 @@ class DnDVAE(nn.Module):
 # 2. КЛАСС ДЛЯ ОБУЧЕНИЯ VAE
 # =============================================
 class DnDVAETrainer:
-	def __init__(self, input_dim, latent_dim=16, hidden_dim=128, device='cpu'):
+	def __init__(self, input_dim, latent_dim=16, hidden_dim=128, device='cpu', cond_dim = 0):
 		"""
 		Инициализация VAE
 
@@ -126,14 +117,18 @@ class DnDVAETrainer:
 			input_dim: размерность входных данных (условия + признаки)
 			latent_dim: размерность латентного пространства
 			hidden_dim: размерность скрытых слоев
-			device: 'cuda' или 'cpu'
 		"""
-		self.device = device
+		self.device = torch.device(device)
 		self.input_dim = input_dim
 		self.latent_dim = latent_dim
 		self.hidden_dim = hidden_dim
-
-		self.model = DnDVAE(input_dim, latent_dim, hidden_dim).to(device)
+		self.cond_dim = cond_dim
+		self.model = DnDVAE(
+			input_dim=input_dim,
+			latent_dim=latent_dim,
+			hidden_dim=hidden_dim,
+			cond_dim=cond_dim
+		).to(self.device)
 		self.optimizer = optim.Adam(self.model.parameters(), lr=0.001)
 
 		self.history = {'loss': [], 'recon_loss': [], 'kl_loss': []}
@@ -162,7 +157,6 @@ class DnDVAETrainer:
 
 		# KL-дивергенция (штраф за отклонение от нормального распределения)
 		kl_loss = -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
-
 		total_loss = recon_loss + beta * kl_loss
 		return total_loss, recon_loss, kl_loss
 
@@ -170,22 +164,29 @@ class DnDVAETrainer:
 		"""
 		Обучает модель на одной эпохе
 		"""
+		self.model.train()
 		epoch_loss = 0
 		epoch_recon_loss = 0
 		epoch_kl_loss = 0
 		num_batches = 0
 
-		for batch_idx, (data,) in enumerate(dataloader):
-			data = data.to(self.device)
-			batch_size = data.size(0)
+		for batch in dataloader:
+			if len(batch) == 2:
+				x, c = batch
+				x = x.to(self.device)
+				c = c.to(self.device)
+			else:
+				(x,) = batch
+				x = x.to(self.device)
+				c = None
 
 			self.optimizer.zero_grad()
 
 			# Прямой проход
-			x_hat, mu, logvar, _ = self.model(data)
+			x_hat, mu, logvar, _ = self.model(x,c)
 
 			# Расчет потерь
-			loss, recon_loss, kl_loss = self.vae_loss(data, x_hat, mu, logvar, beta)
+			loss, recon_loss, kl_loss = self.vae_loss(x, x_hat, mu, logvar, beta)
 
 			# Обратный проход
 			loss.backward()
@@ -200,6 +201,26 @@ class DnDVAETrainer:
 		        epoch_recon_loss / num_batches,
 		        epoch_kl_loss / num_batches)
 
+	def train_conditional(self, cond_tensor, stats_tensor, epochs=500, batch_size=8, beta=0.1, verbose=True):
+		dataset = TensorDataset(stats_tensor, cond_tensor)
+		dataloader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+
+		if verbose:
+			print(f"\nНачинаем обучение cVAE на {len(stats_tensor)} примерах")
+			print(f"   Эпох: {epochs}, Батч-сайз: {batch_size}, β: {beta}")
+
+		for epoch in range(1, epochs+1):
+			loss, recon_loss, kl_loss = self.train_epoch(dataloader, beta=beta)
+
+			self.history['loss'].append(loss)
+			self.history['recon_loss'].append(recon_loss)
+			self.history['kl_loss'].append(kl_loss)
+
+			if verbose and (epoch % 50 == 0 or epoch == 1):
+				print(f"Эпоха {epoch:4d}/{epochs} | Loss: {loss:.4f} | Recon: {recon_loss:.4f} | KL: {kl_loss:.4f}")
+
+		if verbose:
+			print("Обучение cVAE завершено")
 	def train(self, full_tensor, epochs=500, batch_size=32, beta=0.1, verbose=True):
 		"""
 		Полный цикл обучения
@@ -211,100 +232,81 @@ class DnDVAETrainer:
 			beta: вес KL-дивергенции (рекомендуется 0.1-1.0)
 			verbose: выводить ли прогресс
 		"""
+
+		if self.cond_dim > 0:
+			cond_tensor = full_tensor[:, :self.cond_dim]
+			stats_tensor = full_tensor[:, self.cond_dim:]
+			self.train_conditional(
+				cond_tensor=cond_tensor,
+				stats_tensor=stats_tensor,
+				epochs=epochs,
+				batch_size=batch_size,
+				beta=beta,
+				verbose=verbose
+			)
+			return
+
+
 		dataset = TensorDataset(full_tensor)
 		dataloader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
 
-		print(f"\n Начинаем обучение VAE на {len(full_tensor)} примерах")
-		print(f"   Эпох: {epochs}, Батч-сайз: {batch_size}, β: {beta}")
-
-
 		for epoch in range(1, epochs + 1):
-			loss, recon_loss, kl_loss = self.train_epoch(dataloader, beta)
+			loss, recon_loss, kl_loss = self.train_epoch(dataloader, beta=beta)
 
 			self.history['loss'].append(loss)
 			self.history['recon_loss'].append(recon_loss)
 			self.history['kl_loss'].append(kl_loss)
 
-			if verbose and (epoch % 50 == 0 or epoch == 1):
-				print(f"Эпоха {epoch:4d}/{epochs} | Loss: {loss:.4f} | Recon: {recon_loss:.4f} | KL: {kl_loss:.4f}")
-
-
-		print("Обучение VAE завершено")
-
 	def generate_hero(self, num_samples=1, scaler=None, target_columns=None,
-	                  condition_dim=None, device='cpu'):
+	                  condition_vector=None, device='cpu'):
 		"""
-		Генерирует нового героя из латентного пространства
+		Генерация героев под заданное условие condition_vector.
 
 		Args:
-			num_samples: количество героев
-			scaler: StandardScaler для денормализации
-			target_columns: названия колонок для вывода
-			condition_dim: размерность условий (чтобы отделить статы)
-			device: 'cuda' или 'cpu'
-
-		Returns:
-			dict или list: сгенерированные герои
+			num_samples: сколько кандидатов сгенерировать
+			scaler: StandardScaler для обратного масштабирования статов
+			target_columns: список названий статов ['Сил', 'Лов', ...]
+			condition_vector: numpy-массив или torch.Tensor формы (cond_dim,) или (num_samples, cond_dim)
+			device: устройство ('cpu' или 'cuda'); если None — берётся self.device
 		"""
+
+		target_device = torch.device(device) if device is not None else self.device
+		self.model.to(target_device)
 		self.model.eval()
+
+		cond_tensor = None
+		if self.cond_dim > 0:
+			if condition_vector is None:
+				raise ValueError("Для модели с cond_dim > 0 необходимо передать condition_vector")
+
+			if isinstance(condition_vector, np.ndarray):
+				cond_tensor = torch.tensor(condition_vector, dtype=torch.float32, device=target_device)
+			elif isinstance(condition_vector, torch.Tensor):
+				cond_tensor = condition_vector.to(device=target_device, dtype=torch.float32)
+			else:
+				cond_tensor = torch.tensor(condition_vector, dtype=torch.float32, device=target_device)
+
+			# Если передан 1 вектор формы (cond_dim,), размножаем его на num_samples
+			if cond_tensor.ndim == 1:
+				cond_tensor = cond_tensor.unsqueeze(0).repeat(num_samples, 1)
+			elif cond_tensor.shape[0] == 1 and num_samples > 1:
+				cond_tensor = cond_tensor.repeat(num_samples, 1)
+
 		with torch.no_grad():
-			z = torch.randn(num_samples, self.latent_dim).to(device)
-			generated = self.model.decoder(z)
-			generated = generated.cpu().numpy()
+			generated = self.model.generate(
+				num_samples=num_samples,
+				device=target_device,
+				conditions=cond_tensor
+			).cpu().numpy()
 
-		#  Если есть condition_dim — отделяем условия от статов
-		if condition_dim is not None and condition_dim > 0:
-			# Отделяем условия (первые condition_dim колонок)
-			conditions = generated[:, :condition_dim]
-			# Берем только статы (остальные колонки)
-			generated_stats = generated[:, condition_dim:]
-		else:
-			generated_stats = generated
-
-		#  Денормализуем только статы
 		if scaler is not None:
-			generated_stats = scaler.inverse_transform(generated_stats)
+			generated = scaler.inverse_transform(generated)
 
-		#  Собираем результат
 		if target_columns is not None:
-			results = []
-			for i in range(num_samples):
-				hero_dict = dict(zip(target_columns, generated_stats[i]))
-				results.append(hero_dict)
+			results = [dict(zip(target_columns, generated[i])) for i in range(num_samples)]
+			return results[0] if num_samples == 1 else results
 
-			if num_samples == 1:
-				return results[0]
-			return results
-		else:
-			return generated_stats
-
-	def plot_history(self):
-		"""Визуализирует историю обучения"""
-		plt.figure(figsize=(12, 4))
-
-		plt.subplot(1, 3, 1)
-		plt.plot(self.history['loss'])
-		plt.xlabel('Эпоха')
-		plt.ylabel('Total Loss')
-		plt.title('Общая ошибка')
-		plt.grid(True, alpha=0.3)
-
-		plt.subplot(1, 3, 2)
-		plt.plot(self.history['recon_loss'], color='green')
-		plt.xlabel('Эпоха')
-		plt.ylabel('Reconstruction Loss')
-		plt.title('Ошибка реконструкции')
-		plt.grid(True, alpha=0.3)
-
-		plt.subplot(1, 3, 3)
-		plt.plot(self.history['kl_loss'], color='orange')
-		plt.xlabel('Эпоха')
-		plt.ylabel('KL Loss')
-		plt.title('KL-дивергенция')
-		plt.grid(True, alpha=0.3)
-
-		plt.tight_layout()
-		plt.show()
+		return generated
 
 	def save(self, path='dnd_vae.pth'):
 		"""Сохраняет модель"""
@@ -356,6 +358,3 @@ if __name__ == "__main__":
 
 	# Обучение (500 эпох, небольшой батч)
 	vae.train(full_tensor, epochs=500, batch_size=8, beta=0.1)
-
-	# График обучения
-	vae.plot_history()

@@ -27,26 +27,43 @@ class HybridHeroGenerator:
 		self.data = load_and_prepare_data(csv_path)
 		self.full_tensor = self.data['full_tensor']
 
+		if self.full_tensor is None or len(self.full_tensor) == 0:
+			raise ValueError(f"Датасет '{csv_path}' пуст или не удалось сформировать тензор данных")
+
 		if use_vae:
+			cond_dim = self.data.get('condition_dim', 0)
+			feature_dim = self.data.get('feature_dim', self.full_tensor.shape[1] - cond_dim)
+
 			# Используем VAE
 			print("\n🧠 Инициализация VAE...")
 			self.vae = DnDVAETrainer(
-				input_dim=self.full_tensor.shape[1],
+				input_dim=feature_dim,
 				latent_dim=8,  # Маленькое латентное пространство
 				hidden_dim=64,  # Умеренная сложность
+				cond_dim=cond_dim,
 				device='cpu'
 			)
-			# Обучаем VAE (500 эпох для 70 героев)
-			self.vae.train(
-				self.full_tensor,
-				epochs=500,
-				batch_size=8,
-				beta=0.1,
-				verbose=True
-			)
-			print("✅ VAE обучен!")
+			if cond_dim > 0:
+				cond_tensor = self.full_tensor[:, :cond_dim]
+				stats_tensor = self.full_tensor[:, cond_dim:]
+				self.vae.train_conditional(
+					cond_tensor=cond_tensor,
+					stats_tensor=stats_tensor,
+					epochs=500,
+					batch_size=8,
+					beta=0.1,
+					verbose=True
+				)
+			else:
+				self.vae.train(
+					self.full_tensor,
+					epochs=500,
+					batch_size=8,
+					beta=0.1,
+					verbose=True
+				)
+			print("✅ cVAE обучен!")
 		else:
-			# Используем GAN (старый вариант)
 			print("\n🧠 Инициализация GAN...")
 			from GAN import DnDGAN
 			self.gan = DnDGAN(
@@ -87,19 +104,25 @@ class HybridHeroGenerator:
 
 		return validated_stats
 
-	def _generate_with_vae(self, race, class_name):
+	def _generate_with_vae(self, race, class_name, num_samples=5):
 		"""
 		Генерация через VAE с учетом условий
 		"""
 		# Получаем размерность условий из данных
-		condition_dim = self.data.get('condition_dim', 0)
+		cond_dim = self.data.get('condition_dim', 0)
+		cond_vector = None
 
+		if cond_dim > 0:
+			create_cond = self.data.get('create_one_hot_condition')
+			if not callable(create_cond):
+				raise  RuntimeError("В данных отсутствует функция create_one_hot_condition")
+			cond_vector = create_cond(race, class_name, self.data)
 		# Генерируем 5 кандидатов
 		candidates = self.vae.generate_hero(
-			num_samples=5,
-			scaler=self.data['scaler'],
-			target_columns=self.data['target_columns'],
-			condition_dim=condition_dim,  # ← Передаем размерность условий
+			num_samples=num_samples,
+			scaler=self.data.get('scaler'),
+			target_columns=self.data.get('target_columns'),
+			condition_vector=cond_vector,  # Передаем размерность условий
 			device='cpu'
 		)
 
@@ -116,12 +139,9 @@ class HybridHeroGenerator:
 		              'КД': 'КД', 'МаксХП': 'МаксХП'}
 
 		raw_stats = {}
-		for full_key, value in best_hero.items():
-			if full_key in short_keys:
-				raw_stats[short_keys[full_key]] = int(round(value))
-			else:
-				raw_stats[full_key] = int(round(value))
-
+		for key, value in best_hero.items():
+			mapped_key = short_keys.get(key, key)
+			raw_stats[mapped_key] = int(round(float(value)))
 		return raw_stats
 
 	def _generate_with_gan(self, race, class_name):

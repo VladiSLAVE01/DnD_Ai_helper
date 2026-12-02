@@ -89,7 +89,7 @@ def load_and_prepare_data(csv_path):
 			target_col = f"{prefix}_{val}"
 			if target_col in cols:
 				cond[cols.index(target_col)] = 1.0
-			return cond
+		return cond
 
 	metadata = {
 		'full_tensor': full_tensor,
