@@ -1,6 +1,19 @@
 import { useState } from 'react';
-import { RACES, CLASSES, ABILITIES } from '../utils/catalog'; 
 import { generate } from '../utils/rules'; 
+
+// Списки для бэкенда (точные названия из его CSV dnd_heroes.csv)
+const BACKEND_RACES = [
+  "Человек", "Дварф (Холмовой)", "Дварф (Горный)", "Эльф Высший", 
+  "Лесной эльф", "Полурослик легконогий", "Скальный гном", "Тифлинг", 
+  "Полуорк", "Полуэльф", "Драконорождённый"
+];
+
+// Обновленный список классов (добавлен Волшебник, Разбойник, Маг)
+const BACKEND_CLASSES = [
+  "Варвар", "Бард", "Воин", "Волшебник", "Следопыт", "Плут", 
+  "Жрец", "Монах", "Колдун", "Паладин", "Чародей", "Друид",
+  "Разбойник", "Маг" // Добавлены из hybrid_generator.py
+];
 
 export default function HomePage() {
   const [race, setRace] = useState('random');
@@ -8,26 +21,79 @@ export default function HomePage() {
   const [character, setCharacter] = useState(null); 
   const [isLoading, setIsLoading] = useState(false); 
 
-  const handleGenerate = (e) => {
-    if (e) e.preventDefault(); 
+  const handleGenerate = async (e) => {
+    if (e) e.preventDefault();
     setIsLoading(true); 
     setCharacter(null); 
 
-    setTimeout(() => {
-      const params = { race, cls };
-      const newCharacter = generate(params); 
-      setCharacter(newCharacter); 
-      setIsLoading(false); 
-    }, 1000);
+    // Если выбрано "Случайно", выбираем рандомное из списка
+    const finalRace = race === 'random' 
+      ? BACKEND_RACES[Math.floor(Math.random() * BACKEND_RACES.length)] 
+      : race;
+      
+    const finalClass = cls === 'random' 
+      ? BACKEND_CLASSES[Math.floor(Math.random() * BACKEND_CLASSES.length)] 
+      : cls;
+
+    try {
+      const response = await fetch('http://localhost:8000/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+            race: finalRace, 
+            class_name: finalClass 
+        }), 
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        // Обработка новой структуры ошибок
+        const errorMessage = errorData.detail?.message || errorData.detail || 'Ошибка сервера';
+        throw new Error(errorMessage);
+      }
+
+      const data = await response.json();
+      console.log("Ответ от бэкенда:", data); 
+      setCharacter(data); 
+      
+    } catch (error) {
+      console.warn("Сервер недоступен или вернул ошибку:", error.message);
+      
+      // --- РЕЗЕРВНЫЙ ВАРИАНТ (ЗАГЛУШКА) ---
+      // Если бэкенд не запущен, генерируем локально
+      setTimeout(() => {
+        const localChar = generate({ race: 'random', cls: 'random' });
+        
+        const mockBackendResponse = {
+          'Сил': localChar.scores.str, 
+          'Лов': localChar.scores.dex, 
+          'Тел': localChar.scores.con,
+          'Инт': localChar.scores.int, 
+          'Муд': localChar.scores.wis, 
+          'Хар': localChar.scores.cha,
+          'КД': localChar.ac, 
+          'МаксХП': localChar.hp,
+          'Раса': finalRace, 
+          'Класс': finalClass
+        };
+        
+        setCharacter(mockBackendResponse);
+        setIsLoading(false);
+      }, 1000);
+    } finally {
+      // Если запрос прошел успешно, выключаем загрузку
+      if (character) setIsLoading(false);
+    }
   };
 
+  // ... (функции handleSave и handleExport остаются без изменений) ...
   const handleSave = () => {
     if (!character) return;
     const saved = JSON.parse(localStorage.getItem('cg.characters') || '[]');
     const newChar = { ...character, id: Math.floor(Math.random() * 10000).toString() };
     saved.push(newChar);
     localStorage.setItem('cg.characters', JSON.stringify(saved));
-    alert('Персонаж сохранен в вашем браузере!');
+    alert('Персонаж сохранен!');
   };
 
   const handleExport = () => {
@@ -35,23 +101,25 @@ export default function HomePage() {
     const dataStr = JSON.stringify(character, null, 2); 
     const blob = new Blob([dataStr], { type: "application/json" }); 
     const url = URL.createObjectURL(blob); 
-    
     const a = document.createElement('a');
     a.href = url;
-    a.download = `character-${character.name}.json`; 
+    a.download = `character-${character['Раса'] || 'hero'}.json`; 
     a.click(); 
     URL.revokeObjectURL(url); 
   };
 
   return (
     <main id="main" className="page" tabIndex="-1">
+      {/* ... (хедер страницы) ... */}
       <div className="page__head">
         <h1>Создание персонажа</h1>
         <p>Выберите расу и класс или оставьте «Случайно». Характеристики подберёт нейросеть, а проверка правил D&amp;D 5e посчитает модификаторы, класс доспеха и хиты.</p>
       </div>
 
       <div className="layout">
+        {/* ЛЕВАЯ КОЛОНКА: ПАРАМЕТРЫ */}
         <form className="panel params" onSubmit={handleGenerate}>
+          {/* ... (поля выбора расы и класса) ... */}
           <h2 className="panel__title">Параметры</h2>
 
           <div className="field">
@@ -62,24 +130,15 @@ export default function HomePage() {
             <div className="select">
               <select id="race" value={race} onChange={e => setRace(e.target.value)}>
                 <option value="random">Случайно</option>
-                {RACES.map(r => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
+                {BACKEND_RACES.map(r => (
+                  <option key={r} value={r}>{r}</option>
                 ))}
               </select>
               <svg aria-hidden="true"><use href="#i-chevron"/></svg>
             </div>
             <div className="desc">
-              {race === 'random' ? (
-                <>
-                  <span className="desc__name">Случайная раса</span>
-                  <span>Раса выпадет при генерации, её бонусы применятся автоматически.</span>
-                </>
-              ) : (
-                <>
-                  <span className="desc__name">{RACES.find(r => r.id === race)?.name}</span>
-                  <span>{RACES.find(r => r.id === race)?.text}</span>
-                </>
-              )}
+              <span className="desc__name">{race === 'random' ? 'Случайная раса' : race}</span>
+              <span>{race === 'random' ? 'Раса выпадет при генерации, её бонусы применятся автоматически.' : 'Выбранная раса из базы данных.'}</span>
             </div>
           </div>
 
@@ -91,24 +150,15 @@ export default function HomePage() {
             <div className="select">
               <select id="cls" value={cls} onChange={e => setCls(e.target.value)}>
                 <option value="random">Случайно</option>
-                {CLASSES.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                {BACKEND_CLASSES.map(c => (
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
               <svg aria-hidden="true"><use href="#i-chevron"/></svg>
             </div>
             <div className="desc">
-              {cls === 'random' ? (
-                <>
-                  <span className="desc__name">Случайный класс</span>
-                  <span>Класс выпадет при генерации, характеристики подстроятся под него.</span>
-                </>
-              ) : (
-                <>
-                  <span className="desc__name">{CLASSES.find(c => c.id === cls)?.name}</span>
-                  <span>{CLASSES.find(c => c.id === cls)?.text}</span>
-                </>
-              )}
+              <span className="desc__name">{cls === 'random' ? 'Случайный класс' : cls}</span>
+              <span>{cls === 'random' ? 'Класс выпадет при генерации, характеристики подстроятся под него.' : 'Выбранный класс из базы данных.'}</span>
             </div>
           </div>
 
@@ -119,8 +169,10 @@ export default function HomePage() {
           <p className="hint">Займёт пару секунд. Генерировать можно сколько угодно раз.</p>
         </form>
 
+        {/* ПРАВАЯ КОЛОНКА: РЕЗУЛЬТАТ */}
         <section className="panel result" id="result">
           
+          {/* ... (состояния загрузки и пустоты) ... */}
           {isLoading && (
             <div className="state state--loading">
               <svg className="state__die is-rolling" aria-hidden="true"><use href="#i-d20"/></svg>
@@ -141,17 +193,17 @@ export default function HomePage() {
             </div>
           )}
 
+          {/* 3. Карточка персонажа */}
           {!isLoading && character && (
             <article className="sheet is-new">
+              {/* ... (отрисовка карточки с русскими ключами) ... */}
               <header className="sheet__head">
                 <div className="sheet__who">
                   <h2 className="sheet__name">
-                    {character.name}
+                    {character['Раса']} {character['Класс']}
                   </h2>
                   <p className="sheet__sub">
-                    {RACES.find(r => r.id === character.raceId)?.name}, 
-                    {' '}{CLASSES.find(c => c.id === character.classId)?.name.toLowerCase()}, 
-                    {' '}{character.level} уровень
+                    {character['Раса']}, {character['Класс'].toLowerCase()}, 1 уровень
                   </p>
                 </div>
               </header>
@@ -159,18 +211,18 @@ export default function HomePage() {
               <section className="block">
                 <div className="block__head"><h3>Характеристики</h3></div>
                 <div className="abil">
-                  {ABILITIES.map(ab => {
-                    const score = character.scores[ab.key];
-                    const bonus = character.bonus[ab.key] || 0;
+                  {['Сил', 'Лов', 'Тел', 'Инт', 'Муд', 'Хар'].map((key) => {
+                    const score = character[key];
+                    const names = { 'Сил': 'Сила', 'Лов': 'Ловкость', 'Тел': 'Телосложение', 'Инт': 'Интеллект', 'Муд': 'Мудрость', 'Хар': 'Харизма' };
+                    const shortNames = { 'Сил': 'СИЛ', 'Лов': 'ЛОВ', 'Тел': 'ТЕЛ', 'Инт': 'ИНТ', 'Муд': 'МДР', 'Хар': 'ХАР' };
                     const mod = Math.floor((score - 10) / 2);
                     const modStr = mod >= 0 ? `+${mod}` : `${mod}`;
                     
                     return (
-                      <div key={ab.key} className={`row ${bonus ? 'has-bonus' : ''}`}>
+                      <div key={key} className="row">
                         <span className="row__name">
-                          <b>{ab.name}</b>
-                          <span className="row__short">{ab.short}</span>
-                          {bonus > 0 && <span className="tag">+{bonus}</span>}
+                          <b>{names[key]}</b>
+                          <span className="row__short">{shortNames[key]}</span>
                         </span>
                         <span className="row__bar"><i style={{width: `${(score/20)*100}%`}}></i></span>
                         <span className="row__val">{score}</span>
@@ -187,16 +239,16 @@ export default function HomePage() {
                   <div className="vline">
                     <div className="vline__text">
                       <span className="vline__label">Класс доспеха</span>
-                      <small>{character.acNote}</small>
+                      <small>Из ответа сервера</small>
                     </div>
-                    <strong>{character.ac}</strong>
+                    <strong>{character['КД']}</strong>
                   </div>
                   <div className="vline">
                     <div className="vline__text">
                       <span className="vline__label">Хиты</span>
-                      <small>{character.hpNote}</small>
+                      <small>Из ответа сервера</small>
                     </div>
-                    <strong>{character.hp}</strong>
+                    <strong>{character['МаксХП']}</strong>
                   </div>
                 </div>
               </section>
