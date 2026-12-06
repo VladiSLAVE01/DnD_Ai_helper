@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate } from 're
 import Icons from './components/Icons';
 import AuthPage from './pages/AuthPage';
 import HomePage from './pages/HomePage';
+import MyCharacters from './pages/MyCharacters';
 
 function Header() {
   const location = useLocation();
@@ -53,7 +54,7 @@ function Header() {
         {!isAuthPage && (
           <nav className="nav" aria-label="Основные разделы">
             <Link className="nav__link" to="/" aria-current={location.pathname === '/' ? 'page' : undefined}>Генератор</Link>
-            <span className="nav__link" style={{opacity: 0.5, cursor: 'not-allowed'}}>Мои персонажи</span>
+            <Link className="nav__link" to="/my-characters" aria-current={location.pathname === '/my-characters' ? 'page' : undefined}>Мои персонажи</Link>
           </nav>
         )}
 
@@ -131,9 +132,10 @@ function App() {
       <Icons />
       <Header />
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/auth" element={<AuthPage />} />
-      </Routes>
+  <Route path="/" element={<HomePage />} />
+  <Route path="/auth" element={<AuthPage />} />
+  <Route path="/my-characters" element={<MyCharacters />} />
+</Routes>
     </BrowserRouter>
   );
 }
