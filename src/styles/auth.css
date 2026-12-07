@@ -24,19 +24,25 @@
 /* ---------- Карточка ---------- */
 
 .authcard {
-  width: min(100%, 440px);
+  width: min(100%, 500px);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
   box-shadow: var(--shadow); overflow: clip;
   display: grid;
 }
 .authcard[data-view="register"] {
-  width: min(100%, 880px);
+  width: min(100%, 950px);
   grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas: "side main" "sample main";
 }
 
-.authmain { padding: var(--s-6); display: grid; gap: var(--s-5); align-content: start; }
+.authmain {
+  padding: var(--s-7) var(--s-6); 
+  display: grid; 
+  gap: var(--s-5); 
+  align-content: start;
+  min-height: 400px; 
+}
 .authcard[data-view="register"] .authmain { grid-area: main; }
 
 /* ---------- Вкладки ---------- */
@@ -55,7 +61,7 @@
 
 /* ---------- Поля ---------- */
 
-.authform { display: grid; gap: var(--s-3); }
+.authform { display: grid; gap: var(--s-7); }
 .authform .field { gap: var(--s-2); }
 .field__label { font-weight: 700; }
 
@@ -96,7 +102,7 @@
 
 /* ---------- Кнопка отправки ---------- */
 
-.btn--wide { width: 100%; min-height: 48px; font-size: var(--fs-md); }
+.btn--wide { width: 100%; min-height: 56px; font-size: var(--fs-lg); }
 .btn__spin { display: none; }
 .btn[aria-busy="true"] .btn__spin { display: block; animation: roll 1.2s linear infinite; }
 .btn[aria-disabled="true"] { opacity: .55; cursor: progress; transform: none; }
