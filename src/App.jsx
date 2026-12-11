@@ -4,6 +4,8 @@ import Icons from './components/Icons';
 import AuthPage from './pages/AuthPage';
 import HomePage from './pages/HomePage';
 import MyCharacters from './pages/MyCharacters';
+import { removeToken } from './utils/api';
+
 
 function Header() {
   const location = useLocation();
@@ -36,12 +38,13 @@ function Header() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('cg.user');
-    setUser(null);
-    setUserMenuOpen(false);
-    navigate('/auth');
-  };
+const handleLogout = () => {
+  removeToken(); 
+  localStorage.removeItem('cg.user');
+  setUser(null);
+  setUserMenuOpen(false);
+  navigate('/auth');
+};
 
   return (
     <header className="topbar">

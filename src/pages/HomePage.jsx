@@ -14,74 +14,38 @@ const BACKEND_CLASSES = [
 ];
 
 export default function HomePage() {
-  const [race, setRace] = useState('random');
-  const [cls, setCls] = useState('random');
-  const [character, setCharacter] = useState(null); 
-  const [isLoading, setIsLoading] = useState(false); 
+  // ... твои состояния (race, cls, character, isLoading)
+  const navigate = useNavigate();
 
-  // Состояния для редактирования
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedScores, setEditedScores] = useState({});
-  const [editError, setEditError] = useState(null);
+  // Проверяем, авторизован ли пользователь при загрузке страницы
+  useEffect(() => {
+    if (!getToken()) {
+      navigate('/auth'); // Если нет токена — кидаем на вход
+    }
+  }, [navigate]);
 
   const handleGenerate = async (e) => {
     if (e) e.preventDefault();
     setIsLoading(true); 
     setCharacter(null); 
-    setIsEditing(false); // Сбрасываем режим редактирования при новой генерации
 
-    const finalRace = race === 'random' 
-      ? BACKEND_RACES[Math.floor(Math.random() * BACKEND_RACES.length)] 
-      : race;
-      
-    const finalClass = cls === 'random' 
-      ? BACKEND_CLASSES[Math.floor(Math.random() * BACKEND_CLASSES.length)] 
-      : cls;
+    const finalRace = race === 'random' ? BACKEND_RACES[Math.floor(Math.random() * BACKEND_RACES.length)] : race;
+    const finalClass = cls === 'random' ? BACKEND_CLASSES[Math.floor(Math.random() * BACKEND_CLASSES.length)] : cls;
 
     try {
-      const response = await fetch('http://localhost:8000/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-            race: finalRace, 
-            class_name: finalClass 
-        }), 
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        const errorMessage = errorData.detail?.message || errorData.detail || 'Ошибка сервера';
-        throw new Error(errorMessage);
-      }
-
-      const data = await response.json();
-      setCharacter(data); 
-      
+      // Используем наш api.js, который сам подставит токен
+      const newChar = await api.generate(finalRace, finalClass);
+      setCharacter(newChar); 
     } catch (error) {
-      console.warn("Сервер недоступен или вернул ошибку:", error.message);
-      
-      // Резервный вариант
-      setTimeout(() => {
-        const localChar = generate({ race: 'random', cls: 'random' });
-        
-        const mockBackendResponse = {
-          'Сил': localChar.scores.str, 
-          'Лов': localChar.scores.dex, 
-          'Тел': localChar.scores.con,
-          'Инт': localChar.scores.int, 
-          'Муд': localChar.scores.wis, 
-          'Хар': localChar.scores.cha,
-          'КД': localChar.ac, 
-          'МаксХП': localChar.hp,
-          'Раса': finalRace, 
-          'Класс': finalClass
-        };
-        
-        setCharacter(mockBackendResponse);
-        setIsLoading(false);
-      }, 1000);
+      console.error(error);
+      if (error.message.includes('401')) {
+        alert('Сессия истекла. Войдите снова.');
+        navigate('/auth');
+      } else {
+        alert(error.message || 'Ошибка генерации');
+      }
     } finally {
-      if (character) setIsLoading(false);
+      setIsLoading(false);
     }
   };
 

@@ -1,36 +1,52 @@
-import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, getToken } from '../utils/api';
 
 export default function MyCharacters() {
   const [characters, setCharacters] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('cg.characters') || '[]');
-    setCharacters(saved);
-  }, []);
+    if (!getToken()) {
+      navigate('/auth');
+      return;
+    }
+    
+    // Загружаем героев с сервера
+    api.getMyHeroes()
+      .then(data => setCharacters(data.heroes))
+      .catch(err => console.error(err))
+      .finally(() => setLoading(false));
+  }, [navigate]);
 
-  const handleDelete = (id) => {
-    const updated = characters.filter(c => c.id !== id);
-    setCharacters(updated);
-    localStorage.setItem('cg.characters', JSON.stringify(updated));
+  const handleDelete = async (id) => {
+    try {
+      await api.deleteHero(id);
+      setCharacters(characters.filter(c => c.id !== id));
+    } catch (err) {
+      alert('Не удалось удалить персонажа');
+    }
   };
 
   return (
     <main className="page">
       <div className="page__head">
         <h1>Мои персонажи</h1>
-        <p>Здесь хранятся все ваши сгенерированные герои. Вы можете скачать их или удалить.</p>
+        <p>Здесь хранятся все ваши сгенерированные герои.</p>
       </div>
 
       <div className="layout" style={{ gridTemplateColumns: '1fr', maxWidth: '800px', margin: '0 auto' }}>
-        {characters.length === 0 ? (
+        {loading ? (
+          <p>Загрузка...</p>
+        ) : characters.length === 0 ? (
           <div className="panel" style={{ textAlign: 'center', padding: '40px' }}>
             <p style={{ fontSize: '18px', marginBottom: '20px' }}>Вы ещё не сохранили ни одного персонажа.</p>
             <Link to="/" className="btn btn--primary">Создать первого</Link>
           </div>
         ) : (
-          characters.map((char, index) => (
-            <div key={index} className="panel" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+          characters.map((char) => (
+            <div key={char.id} className="panel" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
               <div>
                 <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '22px', marginBottom: '4px' }}>
                   {char['Раса']} {char['Класс']}
