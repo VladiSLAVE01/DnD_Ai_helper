@@ -1,23 +1,20 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom'; 
-import { api } from '../utils/api'; // Импортируем наш новый API
+import { api } from '../utils/api';
 
 export default function AuthPage() {
   const [view, setView] = useState('login'); // 'login' | 'register' | 'reset' | 'verify'
   const [resetSent, setResetSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   
-  // Состояния для ошибок и загрузки
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
-  // Состояние для верификации
   const [verifyEmail, setVerifyEmail] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
 
   const navigate = useNavigate(); 
 
-  // Обработка входа
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
@@ -46,7 +43,6 @@ export default function AuthPage() {
 
     try {
       await api.register(email, password);
-      // После успешной регистрации переходим на экран ввода кода
       setVerifyEmail(email);
       setView('verify');
     } catch (err) {
@@ -56,7 +52,6 @@ export default function AuthPage() {
     }
   };
 
-  // Обработка ввода кода подтверждения
   const handleVerify = async (e) => {
     e.preventDefault();
     setError('');
@@ -77,7 +72,6 @@ export default function AuthPage() {
     <main className="auth" id="main">
       <div className="authcard" id="authCard" data-view={view}>
 
-        {/* Панель регистрации (слева) */}
         {view === 'register' && (
           <div className="authside">
             <svg className="authside__die" aria-hidden="true"><use href="#i-d20"/></svg>
@@ -99,7 +93,6 @@ export default function AuthPage() {
         )}
 
         <div className="authmain">
-          {/* Вкладки (скрываем на экране сброса пароля и верификации) */}
           {view !== 'reset' && view !== 'verify' && (
             <div className="tabs" role="tablist" aria-label="Вход или регистрация">
               <button 
@@ -173,11 +166,9 @@ export default function AuthPage() {
             </section>
           )}
 
-          {/* ФОРМА РЕГИСТРАЦИИ */}
           {view === 'register' && (
             <section className="tabpanel" role="tabpanel">
               <form className="authform" onSubmit={handleRegister}>
-                {/* Убрали поле "Имя", так как в бэкенде его нет */}
                 <div className="field">
                   <label className="field__label" htmlFor="regEmail">Почта</label>
                   <div className="input">
@@ -219,7 +210,6 @@ export default function AuthPage() {
             </section>
           )}
 
-          {/* ЭКРАН ПОДТВЕРЖДЕНИЯ ПОЧТЫ (НОВЫЙ) */}
           {view === 'verify' && (
             <section className="tabpanel" role="tabpanel">
               <h2 className="authreset__title" style={{marginBottom: '10px'}}>Подтверждение почты</h2>
@@ -261,7 +251,6 @@ export default function AuthPage() {
             </section>
           )}
 
-          {/* ВОССТАНОВЛЕНИЕ ПАРОЛЯ (без изменений) */}
           {view === 'reset' && (
             <section className="authreset">
               {!resetSent ? (

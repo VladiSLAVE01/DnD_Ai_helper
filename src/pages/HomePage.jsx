@@ -85,9 +85,7 @@ export default function HomePage() {
     URL.revokeObjectURL(url);
   };
 
-  // --- ЛОГИКА РЕДАКТИРОВАНИЯ ---
   const startEditing = () => {
-    // Копируем текущие статы в стейт редактирования
     const currentScores = {};
     ['Сил', 'Лов', 'Тел', 'Инт', 'Муд', 'Хар'].forEach(key => {
       currentScores[key] = character[key];
@@ -103,7 +101,6 @@ export default function HomePage() {
   };
 
   const applyEditing = () => {
-    // Проверка: не выходит ли значение за пределы 3-20
     for (const key in editedScores) {
       const val = Number(editedScores[key]);
       if (isNaN(val) || val < 3 || val > 20) {
@@ -113,8 +110,6 @@ export default function HomePage() {
       }
     }
 
-    // Если всё ок, обновляем персонажа и пересчитываем КД и ХП
-    // (Для простоты пересчитываем КД как 10 + мод. Ловкости, а ХП как d8 + мод. Телосложения)
     const newScores = { ...editedScores };
     const dexMod = Math.floor((newScores['Лов'] - 10) / 2);
     const conMod = Math.floor((newScores['Тел'] - 10) / 2);
@@ -123,7 +118,7 @@ export default function HomePage() {
       ...character,
       ...newScores,
       'КД': 10 + dexMod,
-      'МаксХП': 8 + conMod // Упрощенно, для примера
+      'МаксХП': 8 + conMod 
     };
 
     setCharacter(updatedChar);
