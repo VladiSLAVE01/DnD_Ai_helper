@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-ui-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Генератор персонажей D&D 5e</title>
-    
-    <!-- ШРИФТЫ ОТ ДИЗАЙНЕРА -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Philosopher:wght@400;700&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+    <title>Генератор персонажей D&amp;D 5e</title>
+    <script>
+      try {
+        var savedTheme = localStorage.getItem('cg.theme');
+        if (savedTheme) document.documentElement.setAttribute('data-ui-theme', savedTheme);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

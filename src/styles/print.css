@@ -1,0 +1,60 @@
+/* Hallmark 2.0.0 | Printed character sheet */
+/* Use black type and ruled rows so the sheet also works with background printing disabled. */
+.character-print { display: none; }
+
+@page character-sheet {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@media print {
+  body:has(> .character-print) {
+    --print-paper: #fff;
+    --print-ink: #191711;
+    --print-muted: #514838;
+    --print-rule: #b0aa9f;
+    background: var(--print-paper);
+    color: var(--print-ink);
+    min-height: 0;
+    padding: 0;
+  }
+  body:has(> .character-print) > :not(.character-print) { display: none; }
+  .character-print {
+    page: character-sheet;
+    display: grid;
+    gap: 7mm;
+    font-size: 11pt;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .character-print h1 { font-size: 28pt; overflow-wrap: anywhere; }
+  .character-print h2 { font-size: 15pt; margin-bottom: 3mm; }
+  .character-print__head { padding-bottom: 4mm; border-bottom: 1pt solid var(--print-ink); }
+  .character-print__head p { margin-top: 2mm; color: var(--print-muted); }
+  .character-print__vitals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4mm;
+    margin: 0;
+  }
+  .character-print__vitals > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 3mm;
+    border: .6pt solid var(--print-rule);
+    padding: 3mm 4mm;
+  }
+  .character-print__vitals dd {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18pt;
+    font-weight: 700;
+  }
+  .character-print section { break-inside: avoid; }
+  .character-print table { width: 100%; border-collapse: collapse; }
+  .character-print :is(th, td) { padding: 2.5mm 2mm; border-bottom: .6pt solid var(--print-rule); }
+  .character-print th:first-child { text-align: start; }
+  .character-print td { text-align: center; }
+  .character-print__lines > div { height: 8mm; border-bottom: .6pt solid var(--print-rule); }
+}

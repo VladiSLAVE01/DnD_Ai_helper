@@ -24,25 +24,19 @@
 /* ---------- Карточка ---------- */
 
 .authcard {
-  width: min(100%, 500px);
+  width: min(100%, 440px);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
   box-shadow: var(--shadow); overflow: clip;
   display: grid;
 }
 .authcard[data-view="register"] {
-  width: min(100%, 950px);
+  width: min(100%, 880px);
   grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   grid-template-areas: "side main" "sample main";
 }
 
-.authmain {
-  padding: var(--s-7) var(--s-6); 
-  display: grid; 
-  gap: var(--s-5); 
-  align-content: start;
-  min-height: 400px; 
-}
+.authmain { padding: var(--s-6); display: grid; gap: var(--s-5); align-content: start; }
 .authcard[data-view="register"] .authmain { grid-area: main; }
 
 /* ---------- Вкладки ---------- */
@@ -61,7 +55,7 @@
 
 /* ---------- Поля ---------- */
 
-.authform { display: grid; gap: var(--s-7); }
+.authform { display: grid; gap: var(--s-3); }
 .authform .field { gap: var(--s-2); }
 .field__label { font-weight: 700; }
 
@@ -102,7 +96,7 @@
 
 /* ---------- Кнопка отправки ---------- */
 
-.btn--wide { width: 100%; min-height: 56px; font-size: var(--fs-lg); }
+.btn--wide { width: 100%; min-height: 48px; font-size: var(--fs-md); }
 .btn__spin { display: none; }
 .btn[aria-busy="true"] .btn__spin { display: block; animation: roll 1.2s linear infinite; }
 .btn[aria-disabled="true"] { opacity: .55; cursor: progress; transform: none; }
@@ -158,6 +152,31 @@
 .authreset__back { justify-self: start; }
 
 .authnote { max-width: 60ch; text-align: center; color: var(--muted); font-size: var(--fs-xs); }
+
+/* ---------- Подтверждение почты ---------- */
+
+.register-confirmation, .verification { display: grid; min-width: 0; gap: var(--s-4); }
+.register-confirmation h2 { font-size: var(--fs-2xl); text-wrap: balance; overflow-wrap: break-word; }
+.register-confirmation > .link { justify-self: start; }
+.verification__address { color: var(--muted); overflow-wrap: anywhere; }
+.verification__address strong { color: var(--fg); }
+.verification__demo {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-3);
+  border-inline-start: 2px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--r-sm);
+}
+.verification__demo strong, .verification__field input { font-variant-numeric: tabular-nums; }
+.verification__demo strong { color: var(--accent); font-family: var(--font-display); font-size: var(--fs-xl); }
+.verification__demo span { flex-basis: 100%; color: var(--muted); font-size: var(--fs-xs); }
+.verification__field input { font-size: var(--fs-lg); letter-spacing: .22em; }
+.verification__actions { display: flex; flex-wrap: wrap; column-gap: var(--s-5); }
+.verification__actions .link { min-height: 44px; }
+.verification__actions .link:disabled { color: var(--muted); text-decoration: none; }
 
 /* ---------- Адаптив ---------- */
 

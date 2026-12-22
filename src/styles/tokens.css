@@ -23,6 +23,7 @@
   --glow: 0 0 18px rgba(217, 166, 70, 0.28);
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.28);
   --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.32);   /* меню и уведомления */
+  --backdrop: rgb(0 0 0 / .6);
   --page-light: radial-gradient(1100px 520px at 72% -12%, rgba(217, 166, 70, 0.09), transparent 62%);
   --page-grid: none;
 

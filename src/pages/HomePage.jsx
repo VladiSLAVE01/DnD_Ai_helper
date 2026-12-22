@@ -1,203 +1,374 @@
-import { useState } from 'react';
-import { generate } from '../utils/rules'; 
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import CatalogSelect from '../components/CatalogSelect';
+import { AbilitiesBlock, VitalsBlock } from '../components/HeroBlocks';
+import PrintSheet from '../components/PrintSheet';
+import { ABILITIES } from '../utils/catalog';
+import { validate } from '../utils/rules';
+import { api } from '../utils/api';
+import {
+  FALLBACK_CLASSES,
+  FALLBACK_RACES,
+  applyScores,
+  catalogClassId,
+  catalogRaceId,
+  downloadHeroCSV,
+  downloadHeroJSON,
+  fromServerHero,
+  heroSubtitle,
+  racialBonuses,
+} from '../utils/heroes';
+import { findClass, findRace } from '../utils/rules';
+import { useApp } from '../context/context';
 
-const BACKEND_RACES = [
-  "Человек", "Дварф (Холмовой)", "Дварф (Горный)", "Эльф Высший", 
-  "Лесной эльф", "Полурослик легконогий", "Скальный гном", "Тифлинг", 
-  "Полуорк", "Полуэльф", "Драконорождённый"
-];
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
 
-const BACKEND_CLASSES = [
-  "Варвар", "Бард", "Воин", "Волшебник", "Следопыт", "Плут", 
-  "Жрец", "Монах", "Колдун", "Паладин", "Чародей", "Друид",
-  "Разбойник", "Маг" 
-];
+function raceDescription(value) {
+  if (value === 'random') {
+    return {
+      name: 'Случайная раса',
+      text: 'Раса выпадет при генерации, её бонусы применятся автоматически.',
+    };
+  }
+  const local = findRace(catalogRaceId(value));
+  const bonus = racialBonuses(value);
+  const bonusKeys = Object.keys(bonus).filter((key) => bonus[key]);
+  const tags = bonusKeys.length === 6
+    ? ['+1 ко всем']
+    : ABILITIES.filter((ab) => bonus[ab.key]).map((ab) => `+${bonus[ab.key]} ${ab.short}`);
+  return {
+    name: value,
+    text: local ? local.text : 'Выбранная раса из базы данных генератора.',
+    tags,
+  };
+}
+
+function classDescription(value) {
+  if (value === 'random') {
+    return {
+      name: 'Случайный класс',
+      text: 'Класс выпадет при генерации, характеристики подстроятся под него.',
+    };
+  }
+  const local = findClass(catalogClassId(value));
+  const tags = [];
+  if (local) {
+    tags.push(`Кость хитов d${local.hitDie}`);
+    tags.push(`Главное: ${local.priority.slice(0, 2).map((key) => ABILITIES.find((ab) => ab.key === key).short).join(', ')}`);
+  }
+  return {
+    name: value,
+    text: local ? local.text : 'Выбранный класс из базы данных генератора.',
+    tags,
+  };
+}
 
 export default function HomePage() {
-  // ... твои состояния (race, cls, character, isLoading)
   const navigate = useNavigate();
+  const { showToast, logout } = useApp();
 
-  // Проверяем, авторизован ли пользователь при загрузке страницы
+  const [races, setRaces] = useState(FALLBACK_RACES);
+  const [classes, setClasses] = useState(FALLBACK_CLASSES);
+  const [race, setRace] = useState('random');
+  const [cls, setCls] = useState('random');
+
+  const [character, setCharacter] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedScores, setEditedScores] = useState({});
+  const [invalidKeys, setInvalidKeys] = useState([]);
+  const [editError, setEditError] = useState('');
+
+  const resultRef = useRef(null);
+  const headingRef = useRef(null);
+
   useEffect(() => {
-    if (!getToken()) {
-      navigate('/auth'); // Если нет токена — кидаем на вход
+    let cancelled = false;
+    api
+      .available()
+      .then((data) => {
+        if (cancelled) return;
+        const nextRaces = Array.isArray(data?.races) && data.races.length ? data.races : FALLBACK_RACES;
+        const nextClasses = Array.isArray(data?.classes) && data.classes.length ? data.classes : FALLBACK_CLASSES;
+        setRaces(nextRaces);
+        setClasses(nextClasses);
+        setRace((prev) => (prev === 'random' || nextRaces.includes(prev) ? prev : 'random'));
+        setCls((prev) => (prev === 'random' || nextClasses.includes(prev) ? prev : 'random'));
+      })
+      .catch(() => {
+        // Если справочник с сервера недоступен, остаются встроенные списки
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const characterId = character?.id;
+  useEffect(() => {
+    if (!characterId) return;
+    if (headingRef.current) headingRef.current.focus({ preventScroll: true });
+    if (resultRef.current && window.matchMedia('(max-width: 760px)').matches) {
+      resultRef.current.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-  }, [navigate]);
+  }, [characterId]);
 
-  const handleGenerate = async (e) => {
-    if (e) e.preventDefault();
-    setIsLoading(true); 
-    setCharacter(null); 
+  const raceOptions = [
+    { value: 'random', label: 'Случайно' },
+    ...races.map((name) => ({ value: name, label: name })),
+  ];
+  const classOptions = [
+    { value: 'random', label: 'Случайно' },
+    ...classes.map((name) => ({ value: name, label: name })),
+  ];
 
-    const finalRace = race === 'random' ? BACKEND_RACES[Math.floor(Math.random() * BACKEND_RACES.length)] : race;
-    const finalClass = cls === 'random' ? BACKEND_CLASSES[Math.floor(Math.random() * BACKEND_CLASSES.length)] : cls;
+  const raceDesc = raceDescription(race);
+  const classDesc = classDescription(cls);
+
+  const rollParam = (kind) => {
+    const list = kind === 'race' ? races : classes;
+    if (!list.length) return;
+    const current = kind === 'race' ? race : cls;
+    let next = pickRandom(list);
+    if (list.length > 1) {
+      let guard = 0;
+      while (next === current && guard < 12) {
+        next = pickRandom(list);
+        guard += 1;
+      }
+    }
+    if (kind === 'race') setRace(next);
+    else setCls(next);
+  };
+
+  const handleGenerate = async (event) => {
+    if (event) event.preventDefault();
+    if (isLoading) return;
+    setError(null);
+    setCharacter(null);
+    setSaved(false);
+    setIsEditing(false);
+    setInvalidKeys([]);
+    setEditError('');
+    setIsLoading(true);
+
+    const finalRace = race === 'random' ? pickRandom(races) : race;
+    const finalClass = cls === 'random' ? pickRandom(classes) : cls;
 
     try {
-      // Используем наш api.js, который сам подставит токен
-      const newChar = await api.generate(finalRace, finalClass);
-      setCharacter(newChar); 
-    } catch (error) {
-      console.error(error);
-      if (error.message.includes('401')) {
-        alert('Сессия истекла. Войдите снова.');
-        navigate('/auth');
-      } else {
-        alert(error.message || 'Ошибка генерации');
+      const raw = await api.generate(finalRace, finalClass);
+      const hero = fromServerHero(raw);
+      setCharacter(hero);
+    } catch (err) {
+      if (err && err.status === 401) {
+        logout();
+        navigate('/auth', { replace: true });
+        return;
       }
+      setError(err?.message || 'Сервер генерации не ответил. Проверьте подключение и попробуйте ещё раз.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSave = () => {
-    if (!character) return;
-    const saved = JSON.parse(localStorage.getItem('cg.characters') || '[]');
-    const newChar = { ...character, id: Math.floor(Math.random() * 10000).toString() };
-    saved.push(newChar);
-    localStorage.setItem('cg.characters', JSON.stringify(saved));
-    alert('Персонаж сохранен!');
-  };
-
-  const handleExportJSON = () => {
-    if (!character) return;
-    const dataStr = JSON.stringify(character, null, 2); 
-    const blob = new Blob([dataStr], { type: "application/json" }); 
-    const url = URL.createObjectURL(blob); 
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `character-${character['Раса'] || 'hero'}.json`; 
-    a.click(); 
-    URL.revokeObjectURL(url); 
-  };
-
-  const handleExportCSV = () => {
-    if (!character) return;
-    const headers = ['Раса', 'Класс', 'Сил', 'Лов', 'Тел', 'Инт', 'Муд', 'Хар', 'КД', 'МаксХП'];
-    const values = headers.map(h => character[h] || '');
-    const csvContent = headers.join(';') + '\n' + values.join(';');
-    
-    const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `character-${character['Раса'] || 'hero'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    if (!character || saved) return;
+    setSaved(true);
+    showToast(`Персонаж сохранён в «Мои персонажи». ID ${character.id}`);
   };
 
   const startEditing = () => {
-    const currentScores = {};
-    ['Сил', 'Лов', 'Тел', 'Инт', 'Муд', 'Хар'].forEach(key => {
-      currentScores[key] = character[key];
+    if (!character) return;
+    const next = {};
+    ABILITIES.forEach(({ key }) => {
+      next[key] = String(character.scores[key]);
     });
-    setEditedScores(currentScores);
-    setEditError(null);
+    setEditedScores(next);
+    setInvalidKeys([]);
+    setEditError('');
     setIsEditing(true);
   };
 
   const cancelEditing = () => {
     setIsEditing(false);
-    setEditError(null);
+    setInvalidKeys([]);
+    setEditError('');
   };
 
   const applyEditing = () => {
-    for (const key in editedScores) {
-      const val = Number(editedScores[key]);
-      if (isNaN(val) || val < 3 || val > 20) {
-        const name = { 'Сил': 'Сила', 'Лов': 'Ловкость', 'Тел': 'Телосложение', 'Инт': 'Интеллект', 'Муд': 'Мудрость', 'Хар': 'Харизма' }[key];
-        setEditError(`${name} должна быть от 3 до 20.`);
-        return;
-      }
+    if (!character) return;
+    const numeric = {};
+    ABILITIES.forEach(({ key }) => {
+      const raw = editedScores[key];
+      numeric[key] = raw === '' || raw === undefined || raw === null ? NaN : Number(raw);
+    });
+    const check = validate(numeric);
+    if (!check.valid) {
+      setInvalidKeys(check.errors.map((item) => item.key));
+      setEditError(check.errors.map((item) => item.message).join(' '));
+      const first = check.errors[0]?.key;
+      if (first) document.getElementById(`generator-score-${first}`)?.focus();
+      return;
     }
 
-    const newScores = { ...editedScores };
-    const dexMod = Math.floor((newScores['Лов'] - 10) / 2);
-    const conMod = Math.floor((newScores['Тел'] - 10) / 2);
-    
-    const updatedChar = {
-      ...character,
-      ...newScores,
-      'КД': 10 + dexMod,
-      'МаксХП': 8 + conMod 
-    };
+    const changed = ABILITIES.some(({ key }) => numeric[key] !== character.scores[key]);
+    if (!changed) {
+      setIsEditing(false);
+      setInvalidKeys([]);
+      setEditError('');
+      showToast('Значения не изменились.');
+      return;
+    }
 
-    setCharacter(updatedChar);
+    const result = applyScores(character, numeric);
+    if (result.error) {
+      setEditError(result.error);
+      return;
+    }
+    setCharacter(result.hero);
     setIsEditing(false);
-    setEditError(null);
+    setInvalidKeys([]);
+    setEditError('');
+    showToast('Изменения прошли проверку правил. КД и хиты пересчитаны.');
   };
 
+  const handleExport = (kind) => {
+    if (!character) return;
+    if (kind === 'csv') {
+      downloadHeroCSV(character);
+      showToast('Файл CSV скачан.');
+    } else {
+      downloadHeroJSON(character);
+      showToast('Файл JSON скачан.');
+    }
+  };
+
+  const previewScores = {};
+  ABILITIES.forEach(({ key }) => {
+    const raw = editedScores[key];
+    const num = raw === '' || raw === undefined || raw === null ? NaN : Number(raw);
+    previewScores[key] = Number.isFinite(num) ? num : character?.scores[key] ?? 10;
+  });
+
   return (
-    <main id="main" className="page" tabIndex="-1">
+    <main id="main" className="page" tabIndex={-1}>
       <div className="page__head">
         <h1>Создание персонажа</h1>
-        <p>Выберите расу и класс или оставьте «Случайно». Характеристики подберёт генератор, а проверка правил D&amp;D 5e посчитает модификаторы, класс доспеха и хиты.</p>
+        <p>
+          Выберите расу и класс или оставьте «Случайно». Генератор подберёт характеристики, а проверка правил D&amp;D 5e посчитает модификаторы, класс доспеха и хиты.
+        </p>
       </div>
 
       <div className="layout">
-        <form className="panel params" onSubmit={handleGenerate}>
-          <h2 className="panel__title">Параметры</h2>
+        <form className="panel params" aria-labelledby="params-title" onSubmit={handleGenerate} noValidate>
+          <h2 className="panel__title" id="params-title">Параметры</h2>
+
           <div className="field">
             <div className="field__top">
-              <label htmlFor="race">Раса</label>
-              <button type="button" className="link" onClick={() => {
-                const randomRace = BACKEND_RACES[Math.floor(Math.random() * BACKEND_RACES.length)];
-                setRace(randomRace);
-              }}>Выбрать случайно</button>
+              <label htmlFor="generator-race">Раса</label>
+              <button type="button" className="link" onClick={() => rollParam('race')}>
+                Выбрать случайно<span className="sr-only"> расу</span>
+              </button>
             </div>
-            <div className="select">
-              <select id="race" value={race} onChange={e => setRace(e.target.value)}>
-                <option value="random">Случайно</option>
-                {BACKEND_RACES.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-              <svg aria-hidden="true"><use href="#i-chevron"/></svg>
-            </div>
-            <div className="desc">
-              <span className="desc__name">{race === 'random' ? 'Случайная раса' : race}</span>
-              <span>{race === 'random' ? 'Раса выпадет при генерации, её бонусы применятся автоматически.' : 'Выбранная раса из базы данных.'}</span>
+            <CatalogSelect
+              id="generator-race"
+              value={race}
+              options={raceOptions}
+              onChange={setRace}
+              describedBy="generator-race-description"
+            />
+            <div className="desc" id="generator-race-description">
+              <p className="desc__name">{raceDesc.name}</p>
+              <p className="desc__text">{raceDesc.text}</p>
+              {raceDesc.tags && raceDesc.tags.length > 0 && (
+                <p className="desc__tags">
+                  {raceDesc.tags.map((tag) => (
+                    <span className="tag" key={tag}>{tag}</span>
+                  ))}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="field">
             <div className="field__top">
-              <label htmlFor="cls">Класс</label>
-              <button type="button" className="link" onClick={() => {
-                const randomClass = BACKEND_CLASSES[Math.floor(Math.random() * BACKEND_CLASSES.length)];
-                setCls(randomClass);
-              }}>Выбрать случайно</button>
+              <label htmlFor="generator-class">Класс</label>
+              <button type="button" className="link" onClick={() => rollParam('class')}>
+                Выбрать случайно<span className="sr-only"> класс</span>
+              </button>
             </div>
-            <div className="select">
-              <select id="cls" value={cls} onChange={e => setCls(e.target.value)}>
-                <option value="random">Случайно</option>
-                {BACKEND_CLASSES.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <svg aria-hidden="true"><use href="#i-chevron"/></svg>
-            </div>
-            <div className="desc">
-              <span className="desc__name">{cls === 'random' ? 'Случайный класс' : cls}</span>
-              <span>{cls === 'random' ? 'Класс выпадет при генерации, характеристики подстроятся под него.' : 'Выбранный класс из базы данных.'}</span>
+            <CatalogSelect
+              id="generator-class"
+              value={cls}
+              options={classOptions}
+              onChange={setCls}
+              describedBy="generator-class-description"
+            />
+            <div className="desc" id="generator-class-description">
+              <p className="desc__name">{classDesc.name}</p>
+              <p className="desc__text">{classDesc.text}</p>
+              {classDesc.tags && classDesc.tags.length > 0 && (
+                <p className="desc__tags">
+                  {classDesc.tags.map((tag) => (
+                    <span className="tag tag--plain" key={tag}>{tag}</span>
+                  ))}
+                </p>
+              )}
             </div>
           </div>
 
-          <button type="submit" className="btn btn--roll" disabled={isLoading}>
-            <span className="btn__die" aria-hidden="true"><svg><use href="#i-d20"/></svg></span>
+          <button
+            className="btn btn--roll"
+            type="submit"
+            disabled={isLoading}
+            aria-busy={isLoading}
+          >
+            <span className="btn__die" aria-hidden="true">
+              <svg aria-hidden="true"><use href="#i-d20" /></svg>
+            </span>
             <span>{isLoading ? 'Генерируем…' : 'Сгенерировать персонажа'}</span>
           </button>
           <p className="hint">Займёт пару секунд. Генерировать можно сколько угодно раз.</p>
         </form>
 
-        <section className="panel result" id="result">
+        <section
+          className="panel result"
+          ref={resultRef}
+          aria-labelledby="result-heading"
+          aria-busy={isLoading}
+        >
           {isLoading && (
             <div className="state state--loading">
-              <svg className="state__die is-rolling" aria-hidden="true"><use href="#i-d20"/></svg>
-              <h2 className="state__title">Бросаем кости…</h2>
+              <svg className="state__die is-rolling" aria-hidden="true"><use href="#i-d20" /></svg>
+              <h2 id="result-heading" className="state__title">Бросаем кости…</h2>
               <p className="state__text">Обычно это занимает пару секунд</p>
             </div>
           )}
 
-          {!isLoading && !character && (
+          {!isLoading && error && (
+            <div className="state state--error">
+              <div className="alert alert--err" role="alert">
+                <svg aria-hidden="true"><use href="#i-alert" /></svg>
+                <div>
+                  <h2 id="result-heading" className="alert__title">Не удалось создать персонажа</h2>
+                  <p>{error}</p>
+                </div>
+              </div>
+              <button type="button" className="btn btn--secondary" onClick={handleGenerate}>
+                <svg aria-hidden="true"><use href="#i-redo" /></svg>
+                Попробовать ещё раз
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !error && !character && (
             <div className="state state--empty">
-              <svg className="state__die" aria-hidden="true"><use href="#i-d20"/></svg>
-              <h2 className="state__title">Здесь появится ваш персонаж</h2>
+              <svg className="state__die" aria-hidden="true"><use href="#i-d20" /></svg>
+              <h2 id="result-heading" className="state__title">Здесь появится ваш персонаж</h2>
               <ol className="steps">
                 <li>Выберите расу и класс или оставьте «Случайно».</li>
                 <li>Нажмите «Сгенерировать персонажа».</li>
@@ -206,125 +377,115 @@ export default function HomePage() {
             </div>
           )}
 
-          {!isLoading && character && (
+          {!isLoading && !error && character && (
             <article className="sheet is-new">
               <header className="sheet__head">
                 <div className="sheet__who">
-                  <h2 className="sheet__name">{character['Раса']} {character['Класс']}</h2>
-                  <p className="sheet__sub">{character['Раса']}, {character['Класс'].toLowerCase()}, 1 уровень</p>
+                  <h2 className="sheet__name" id="result-heading" tabIndex={-1} ref={headingRef}>
+                    {character.name}
+                  </h2>
+                  <p className="sheet__sub">{heroSubtitle(character)}</p>
                 </div>
               </header>
-              
-              <div className="alert alert--ok" style={{marginBottom: '16px'}}>
-                <svg aria-hidden="true"><use href="#i-check"/></svg>
-                <span>Персонаж прошёл проверку правил D&amp;D 5e</span>
+
+              <div className="alert alert--ok">
+                <svg aria-hidden="true"><use href="#i-check" /></svg>
+                <span>
+                  {character.edited
+                    ? 'Изменённые характеристики прошли проверку правил D&D 5e'
+                    : 'Персонаж прошёл проверку правил D&D 5e'}
+                </span>
               </div>
 
-              <section className="block">
-                <div className="block__head"><h3>Характеристики</h3></div>
-                <div className="abil">
-                  {['Сил', 'Лов', 'Тел', 'Инт', 'Муд', 'Хар'].map((key) => {
-                    const score = isEditing ? editedScores[key] : character[key];
-                    const names = { 'Сил': 'Сила', 'Лов': 'Ловкость', 'Тел': 'Телосложение', 'Инт': 'Интеллект', 'Муд': 'Мудрость', 'Хар': 'Харизма' };
-                    const shortNames = { 'Сил': 'СИЛ', 'Лов': 'ЛОВ', 'Тел': 'ТЕЛ', 'Инт': 'ИНТ', 'Муд': 'МДР', 'Хар': 'ХАР' };
-                    const mod = Math.floor((score - 10) / 2);
-                    const modStr = mod >= 0 ? `+${mod}` : `${mod}`;
-                    
-                    return (
-                      <div key={key} className="row">
-                        <span className="row__name">
-                          <b>{names[key]}</b>
-                          <span className="row__short">{shortNames[key]}</span>
-                        </span>
-                        <span className="row__bar"><i style={{width: `${(score/20)*100}%`}}></i></span>
-                        
-                        {isEditing ? (
-                          <input 
-                            type="number" 
-                            className="row__input"
-                            value={editedScores[key]} 
-                            onChange={(e) => setEditedScores({...editedScores, [key]: Number(e.target.value)})}
-                            min="3" max="20"
-                          />
-                        ) : (
-                          <span className="row__val">{score}</span>
-                        )}
-                        
-                        <span className="row__mod">{modStr}</span>
+              <form className="sheet__form" onSubmit={(event) => event.preventDefault()} noValidate>
+                <AbilitiesBlock
+                  hero={character}
+                  editing={isEditing}
+                  editedScores={editedScores}
+                  onChange={(key, value) => {
+                    setEditedScores((prev) => ({ ...prev, [key]: value }));
+                    setInvalidKeys((prev) => prev.filter((item) => item !== key));
+                  }}
+                  invalidKeys={invalidKeys}
+                  idPrefix="generator"
+                />
+                <VitalsBlock
+                  hero={character}
+                  editing={isEditing}
+                  scores={previewScores}
+                  idPrefix="generator"
+                />
+
+                {isEditing ? (
+                  <div className="editbar">
+                    {editError && (
+                      <div className="alert alert--err" role="alert">
+                        <svg aria-hidden="true"><use href="#i-alert" /></svg>
+                        <span>{editError}</span>
                       </div>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section className="block">
-                <div className="block__head"><h3>Защита и здоровье</h3></div>
-                <div className="vit">
-                  <div className="vline">
-                    <div className="vline__text">
-                      <span className="vline__label">Класс доспеха</span>
-                      <small>Из ответа сервера</small>
+                    )}
+                    <div className="actions">
+                      <button type="button" className="btn btn--primary" onClick={applyEditing}>
+                        <svg aria-hidden="true"><use href="#i-check" /></svg>
+                        Проверить и применить
+                      </button>
+                      <button type="button" className="btn btn--secondary" onClick={cancelEditing}>
+                        Отменить
+                      </button>
                     </div>
-                    <strong>{character['КД']}</strong>
                   </div>
-                  <div className="vline">
-                    <div className="vline__text">
-                      <span className="vline__label">Хиты</span>
-                      <small>Из ответа сервера</small>
-                    </div>
-                    <strong>{character['МаксХП']}</strong>
-                  </div>
-                </div>
-              </section>
-
-              {isEditing ? (
-                <div className="editbar">
-                  {editError && (
-                    <div className="alert alert--err" role="alert">
-                      <svg aria-hidden="true"><use href="#i-alert"/></svg>
-                      <span>{editError}</span>
-                    </div>
-                  )}
+                ) : (
                   <div className="actions">
-                    <button type="button" className="btn btn--primary" onClick={applyEditing}>
-                      <svg aria-hidden="true"><use href="#i-check"/></svg>
-                      Проверить и применить
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      onClick={handleSave}
+                      disabled={saved}
+                    >
+                      <svg aria-hidden="true"><use href={saved ? '#i-check' : '#i-save'} /></svg>
+                      {saved ? 'Сохранён' : 'Сохранить'}
                     </button>
-                    <button type="button" className="btn btn--secondary" onClick={cancelEditing}>
-                      Отменить
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      onClick={handleGenerate}
+                      disabled={isLoading}
+                    >
+                      <svg aria-hidden="true"><use href="#i-redo" /></svg>
+                      Ещё вариант
+                    </button>
+                    <button type="button" className="btn btn--ghost" onClick={startEditing}>
+                      <svg aria-hidden="true"><use href="#i-edit" /></svg>
+                      Изменить характеристики
                     </button>
                   </div>
-                </div>
-              ) : (
-                <div className="actions">
-                  <button type="button" className="btn btn--primary" onClick={handleSave}>
-                    <svg aria-hidden="true"><use href="#i-save"/></svg>
-                    <span>Сохранить</span>
-                  </button>
-                  <button type="button" className="btn btn--secondary" onClick={handleGenerate}>
-                    <svg aria-hidden="true"><use href="#i-redo"/></svg>
-                    Ещё вариант
-                  </button>
-                  <button type="button" className="btn btn--ghost" onClick={startEditing}>
-                    <svg aria-hidden="true"><use href="#i-edit"/></svg>
-                    Изменить характеристики
-                  </button>
-                </div>
-              )}
+                )}
 
-              <div className="export">
-                <span>Скачать:</span>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={handleExportCSV}>
-                  <svg aria-hidden="true"><use href="#i-download"/></svg>CSV
-                </button>
-                <button type="button" className="btn btn--ghost btn--sm" onClick={handleExportJSON}>
-                  <svg aria-hidden="true"><use href="#i-download"/></svg>JSON
-                </button>
-              </div>
+                <div className="sheet__delivery">
+                  <div className="export">
+                    <span>Скачать:</span>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleExport('csv')}>
+                      <svg aria-hidden="true"><use href="#i-download" /></svg>CSV
+                    </button>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleExport('json')}>
+                      <svg aria-hidden="true"><use href="#i-download" /></svg>JSON
+                    </button>
+                  </div>
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={() => window.print()}>
+                    <svg aria-hidden="true"><use href="#i-print" /></svg>Печать
+                  </button>
+                </div>
+              </form>
             </article>
           )}
         </section>
       </div>
+
+      <div className="generator-extra">
+        <Link className="link" to="/compare">Сравнить варианты</Link>
+      </div>
+
+      {character && <PrintSheet hero={character} />}
     </main>
   );
 }

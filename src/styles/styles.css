@@ -180,34 +180,14 @@ body::before {
 .field label { font-weight: 700; }
 
 .link {
-  position: relative; 
-  display: inline-flex; 
-  align-items: center; 
-  min-height: 32px;
-  background: none; 
-  border: 0; 
-  padding: 0; 
-  color: var(--accent);
-  font-size: var(--fs-sm); 
-  text-decoration: none; /* Убираем стандартное подчеркивание */
-  text-underline-offset: 3px;
-  transition: opacity 0.2s;
+  position: relative; display: inline-flex; align-items: center; min-height: 32px;
+  background: none; border: 0; padding: 0; color: var(--accent);
+  font-size: var(--fs-sm); text-decoration: none;
 }
 .link::before { content: ""; position: absolute; inset: -6px -4px; }
-.link:hover { 
-  opacity: 0.8; /* Просто делаем чуть прозрачнее при наведении, без линий */
+@media (hover: hover) {
+  .link:hover:not(:disabled) { color: var(--fg); }
 }
-.link::before { content: ""; position: absolute; inset: -6px -4px; }
-.link:hover { text-decoration-style: solid; border-bottom-color: var(--accent); }
-
-.select { position: relative; }
-.select select {
-  appearance: none; -webkit-appearance: none; width: 100%;
-  background: var(--surface-2); border: 1px solid var(--field-line); border-radius: var(--r);
-  padding: var(--s-3) 40px var(--s-3) var(--s-3); font-size: var(--fs-md); min-height: 48px;
-}
-.select select:hover { border-color: var(--muted); }
-.select svg { position: absolute; right: var(--s-3); top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 
 .desc {
   background: var(--accent-soft); border-radius: var(--r); padding: var(--s-3);
